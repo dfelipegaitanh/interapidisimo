@@ -1,0 +1,15 @@
+/app/etc/env.php
+/app/etc/config.php.bak
+/pub/media/*
+!/pub/media/.htaccess
+/pub/static/*
+!/pub/static/.htaccess
+/var/*
+!/var/.htaccess
+/generated/*
+!/generated/.htaccess
+/vendor/
+/node_modules/
+/.idea/
+/.vscode/
+.DS_Store
