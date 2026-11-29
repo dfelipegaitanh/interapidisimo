@@ -4,10 +4,8 @@
     <body>
         <referenceBlock name="logo">
             <arguments>
-                <argument name="logo_file" xsi:type="string">images/logo.svg</argument>
                 <argument name="logo_width" xsi:type="number">120</argument>
                 <argument name="logo_height" xsi:type="number">44</argument>
-                <argument name="logo_alt" xsi:type="string">FG</argument>
             </arguments>
         </referenceBlock>
     </body>
