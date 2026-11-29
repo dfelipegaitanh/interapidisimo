@@ -1,74 +1,76 @@
-# Prueba Técnica Magento 2 — Respuestas
+# Prueba Técnica Magento 2
 
-Este README reúne las respuestas de la prueba técnica de Magento 2: las siete preguntas teóricas iniciales, la configuración en el Administrador y, al final, los pasos para registrar y habilitar el módulo y el tema creados en el repositorio.
+Aquí dejo los pasos para instalar y probar la entrega, las decisiones y supuestos que tomé durante el desarrollo, y las respuestas de las secciones teórica y de administración.
+
+## Instalación, decisiones técnicas y supuestos
+
+Con los archivos de `app/code/Vendor/HelloWorld` y `app/design/frontend/Vendor/customtheme` copiados en una instancia de Magento 2, habilito el módulo y actualizo con `bin/magento module:enable Vendor_HelloWorld`, `bin/magento setup:upgrade` y `bin/magento cache:clean`. Después asigno **Vendor Custom Theme** en **Content > Design > Configuration** (al final del documento está el detalle completo de registro). Para validar los cambios basta con entrar a `/helloworld/index/index` y luego abrir cualquier ficha de producto para revisar el logo en el header, el título en rojo y la línea extra al final de la descripción.
+
+Sobre la implementación tomé estas decisiones y supuestos:
+* Para `/helloworld/index/index` implementé `HttpGetActionInterface` con `RawFactory` (`text/plain; charset=UTF-8`), ya que solo había que devolver un texto en pantalla y no valía la pena heredar del `Action` clásico ni cargar un layout XML.
+* En el punto 2 hice el override de `Magento\Catalog\Block\Product\View\Description` con `<preference>` en `etc/frontend/di.xml` y `<sequence>` hacia `Magento_Catalog` porque el enunciado pide explícitamente sobrescribir esa clase. Dentro de `toHtml()` valido `$this->getNameInLayout() === 'product.info.description'` y `trim($html) !== ''`, porque en `catalog_product_view.xml` Magento usa ese mismo bloque para pintar el SKU y la descripción corta. También dejé el texto literal `Descripción modificada por Vendor_Module` tal cual viene en la guía aunque el módulo se llame `Vendor_HelloWorld`.
+* En el punto 3 el enunciado menciona crear el tema `customtheme` "en este nuevo módulo", pero como Magento registra los temas de frontend en `app/design/frontend/` (`ComponentRegistrar::THEME`), lo ubiqué en `app/design/frontend/Vendor/customtheme` heredando de `Magento/luma`.
+* El logo nuevo está en `web/images/logo.png` y queda configurado en `Magento_Theme/layout/default.xml` con `logo_file` (`images/logo.png`, `60x60`), asumiendo que la tienda no tiene otro logo subido manualmente desde el Admin en **Content > Design > Configuration > Header**. Para poner el título del producto en rojo usé `web/css/source/_extend.less` apuntando a `.catalog-product-view .page-title-wrapper.product .page-title`.
 
 ## Preguntas Teóricas
 
 ### 1. ¿Qué diferencia hay entre bloques, layouts y templates en Magento?
-* El **layout** es el XML por *layout handle* (por ejemplo `default.xml` o `catalog_product_view.xml`) que arma la estructura de la página: define contenedores, bloques, su orden y el template que usa cada uno.
-* El **block** (`.php`) prepara los datos de vista y participa en el caché de bloque (clave/TTL con `getCacheKeyInfo()` / `getCacheLifetime()` y tags de invalidación con `IdentityInterface`), aunque en Magento 2 moderno conviene usar el bloque genérico `Magento\Framework\View\Element\Template` e inyectarle un `ViewModel` (`ArgumentInterface`) desde el XML (por ejemplo con argumento `view_model`, leído como `$block->getViewModel()`).
-* El **template** (`.phtml`) solo renderiza el HTML final consumiendo esos datos y escapando salidas con `$escaper`.
+El layout es el XML (como `default.xml` o `catalog_product_view.xml`) donde se define la estructura de la página: qué contenedores y bloques se cargan, en qué orden van y qué template usa cada uno. El block (`.php`) es la clase que prepara los datos para la vista y maneja el caché de ese bloque, aunque hoy en Magento 2 prefiero usar el bloque base `Magento\Framework\View\Element\Template` e inyectarle un `ViewModel` desde el XML para no recargar bloques. El template (`.phtml`) recibe esos datos y arma el HTML escapando las salidas con `$escaper`.
 
 ### 2. ¿Qué es Dependency Injection (DI) y en qué archivo se suele configurar?
-Es el patrón con el que el `ObjectManager` resuelve e inyecta las dependencias de una clase por constructor en lugar de instanciarlas adentro con `new` o llamar `ObjectManager::getInstance()`.
-
-* Se configura en `etc/di.xml` global o por área (`etc/frontend/di.xml`, `etc/adminhtml/di.xml`) usando nodos raíz como `preference`, `type` (donde también se declaran los `<plugin>`) y `virtualType`.
-* Al correr `bin/magento setup:di:compile`, Magento genera en `generated/code/` los interceptors, factories (para crear múltiples instancias nuevas bajo demanda) y proxies (para carga perezosa de dependencias pesadas), además de los metadatos en `generated/metadata/`.
+Consiste en pasarle a una clase sus dependencias por el constructor en vez de hacer `new` adentro o llamar al `ObjectManager` a mano. En Magento se configura en `etc/di.xml` (global o por área, por ejemplo `etc/frontend/di.xml` o `etc/adminhtml/di.xml`), que es donde declaro las preferencias de interfaces (`preference`), los plugins o argumentos de constructor (`type`) y los `virtualType`.
 
 ### 3. Diferencia entre `preference`, `plugin` y `observer` (y cuándo usar cada uno)
-* Una **`preference`** reemplaza una clase o vincula una interfaz a su implementación concreta en `di.xml`. Sirve bien para interfaces propias, pero sobre clases del core hay que evitarla porque si dos módulos declaran `preference` sobre la misma clase, colisionan y gana solo uno según el orden de carga.
-* Un **`plugin`** (interceptor) envuelve métodos `public` (siempre que ni la clase ni el método sean `final`, ni sea `static` o `__construct`) con `before`, `after` o `around` sin tocar la clase original. Es la opción por defecto para extender comportamiento entre módulos, procurando evitar `around` cuando basta `before`/`after` porque añade overhead y omitir `$proceed()` corta la cadena de ejecución.
-* Un **`observer`** reacciona a un evento explícito configurado en `events.xml`. Se usa cuando ya existe un evento en ese punto del flujo y solo necesitas ejecutar lógica adicional o ajustar los objetos que llegan en el evento sin cambiar la firma del método origen.
+Una `preference` reemplaza una clase por otra o vincula una interfaz con su implementación en `di.xml`. La uso para mis propias interfaces, pero en clases del core trato de evitarla porque si dos módulos declaran `preference` sobre la misma clase chocan y solo queda activa una.
+
+Un `plugin` intercepta métodos públicos con `before`, `after` o `around` sin reemplazar la clase original. Es lo que uso por defecto cuando necesito cambiar entradas o salidas de un método de otro módulo, tratando de usar `before` o `after` en lugar de `around` para no meter sobrecarga ni arriesgarme a cortar la ejecución si no se llama a `$proceed()`.
+
+Un `observer` escucha un evento que Magento dispara con `Event\ManagerInterface::dispatch` y se registra en `events.xml`. Lo uso cuando ya existe un evento justo en el punto que necesito (por ejemplo después de guardar un cliente o hacer login) y solo quiero correr lógica adicional sin modificar lo que devuelve el método original.
 
 ### 4. ¿Qué es un patch (Data/Schema Patch) y para qué se utiliza?
-Desde Magento 2.3 el esquema declarativo (`db_schema.xml`) reemplazó a `InstallSchema`/`UpgradeSchema`, y los patches reemplazaron a `InstallData`/`UpgradeData` (y migraciones de esquema que `db_schema.xml` no cubre). Son clases PHP de ejecución única que implementan `apply()`, `getDependencies()` y `getAliases()`, corren con `bin/magento setup:upgrade` y quedan registradas en la tabla `patch_list`. No son idempotentes por defecto (por eso existe `patch_list`), y solo los Data Patches pueden implementar `PatchRevertableInterface` para revertirse en `module:uninstall`; los Schema Patches no son revertibles.
+Desde Magento 2.3 reemplazaron a los antiguos `InstallData` y `UpgradeData` (junto con `db_schema.xml` para las tablas). Son clases en `Setup/Patch/Data/` o `Setup/Patch/Schema/` que se ejecutan al correr `bin/magento setup:upgrade` y quedan guardadas en la tabla `patch_list` para que Magento las corra una sola vez.
 
-Los **Data Patches** (`DataPatchInterface`, en `Setup/Patch/Data/`) se usan para crear o migrar datos como atributos de producto/cliente, páginas CMS o configuración inicial; los **Schema Patches** (`SchemaPatchInterface`, en `Setup/Patch/Schema/`) quedan para transformaciones estructurales puntuales fuera de `db_schema.xml`.
+Los Data Patches los uso para crear o actualizar atributos de producto/cliente, bloques CMS o configuraciones iniciales del módulo; los Schema Patches quedan solo para ajustes de base de datos que `db_schema.xml` no cubre.
 
 ### 5. ¿Qué es el cache en Magento y cómo se limpia desde consola?
-Es el almacenamiento intermedio de XML compilado, layouts, bloques HTML, traducciones y Full Page Cache (FPC) para no reconstruir todo en cada request.
+Es la capa donde Magento guarda configuración XML unificada, layouts, bloques HTML, traducciones y páginas completas (Full Page Cache) para no armar todo desde cero en cada petición.
 
-* Desde consola se usa `bin/magento cache:clean` (`c:c`), que borra únicamente las entradas asociadas a tags de Magento y permite limpiar tipos puntuales (`bin/magento cache:clean layout full_page`), o `bin/magento cache:flush` (`c:f`), que vacía por completo el backend de caché.
-* Con `cache:flush` hay que tener cuidado en producción si Redis comparte base de datos entre caché y sesiones, porque cierra las sesiones activas de los usuarios; según el cambio desplegado, también puede hacer falta purgar Varnish o limpiar `generated/`.
+Por consola uso `bin/magento cache:clean` (`c:c`), que borra únicamente lo que Magento tiene marcado con sus tags de caché (o un tipo puntual como `bin/magento cache:clean layout full_page`), y `bin/magento cache:flush` (`c:f`), que vacía todo el motor de caché; con este último tengo cuidado en servidores donde Redis comparte base de datos con las sesiones para no sacar a los usuarios logueados.
 
 ### 6. ¿Qué son los scopes de configuración (`global`, `website`, `store view`)?
-Son los niveles jerárquicos de configuración en `Stores > Configuration`, consultados en código con `ScopeConfigInterface::getValue()`, donde el nivel inferior sobrescribe al superior en la cadena `Global/Default` > `Website` > `Store View`.
+Son los tres niveles jerárquicos de configuración en **Stores > Configuration** (consultados en código con `ScopeConfigInterface::getValue()`), donde el nivel más bajo sobrescribe al de arriba: `Global` -> `Website` -> `Store View`.
 
-* `Global` aplica a toda la instancia; `Website` separa unidades comerciales independientes (precios, pagos, envíos y base de clientes); y `Store View` define idioma, traducciones, tema y moneda visual (internamente identificado como `ScopeInterface::SCOPE_STORE` / `'stores'`).
-* El nivel `Store` (*Store Group*) pertenece a la jerarquía estructural de `Stores > All Stores` para agrupar Store Views bajo una misma *Root Category*, no a los scopes de `Stores > Configuration`.
+En `Global` defino el valor por defecto para toda la instalación; en `Website` separo reglas de negocio cuando hay sitios distintos (precios, métodos de pago, envíos o catálogo base); y en `Store View` cambio la parte visual o de idioma, como textos traducidos, tema asignado o moneda mostrada.
 
 ### 7. Explica cómo funciona el sistema de eventos en Magento y da un ejemplo de uso
-Sigue el patrón Observer: un módulo dispara el evento con `Event\ManagerInterface::dispatch('nombre_evento', ['clave' => $data])`, los módulos suscriptos declaran su `<observer>` en `etc/events.xml` (o por área) y la clase implementa `ObserverInterface` ejecutando `execute(Observer $observer)`.
+Se basa en el patrón Observer: en algún punto del flujo una clase lanza `dispatch('nombre_evento', ['datos' => $objeto])` mediante `Event\ManagerInterface`, y cualquier módulo interesado registra un `<observer>` en su `etc/events.xml` apuntando a una clase que implemente `ObserverInterface` y su método `execute()`.
 
-Por ejemplo, para sincronizar pedidos con un ERP conviene escuchar `sales_order_save_commit_after` (ya confirmado el `COMMIT` SQL, o publicar un mensaje en RabbitMQ / tabla outbox para cron tras ese commit) en vez de hacer llamadas HTTP síncronas dentro de `sales_order_place_after`, porque una petición síncrona bloquea el checkout si el ERP falla y `sales_order_place_after` corre antes de que cierre la transacción en base de datos.
+Por ejemplo, cuando necesito enviar un pedido nuevo a un sistema externo o ERP, puedo escuchar el evento de creación de la orden para dejar el pedido en una cola o tabla pendiente de envío por cron, en vez de hacer la llamada HTTP directo durante el pago y frenar el checkout si el servicio externo tarda en responder.
 
 ---
 
 ## Configuración en el Administrador
 
 ### 1. ¿En qué ruta del Administrador se pueden configurar las URLs amigables (SEO) de productos y categorías?
-* La configuración global del catálogo está en **Stores > Settings > Configuration > Catalog > Catalog > Search Engine Optimization**, donde se ajustan `Product URL Suffix`, `Category URL Suffix`, `Use Categories Path for Product URLs`, `Create Permanent Redirect for URLs if URL Key Changed`, `Generate "category/product" URL Rewrites` y los meta tags canónicos de categorías y productos.
-* Para quitar `index.php` de las URLs del storefront se habilita `Use Web Server Rewrites` en **Stores > Settings > Configuration > General > Web > Search Engine Optimization**, y el `URL Key` individual de cada ficha se edita en la pestaña **Search Engine Optimization** dentro de **Catalog > Products** o **Catalog > Categories**.
+En **Stores > Settings > Configuration > Catalog > Catalog > Search Engine Optimization**, donde se cambian los sufijos de producto y categoría (por ejemplo `.html`), si se incluye la categoría en la ruta del producto, las redirecciones automáticas al cambiar la URL y las etiquetas canónicas. Además, en **Stores > Settings > Configuration > General > Web > Search Engine Optimization** se activa `Use Web Server Rewrites` para quitar `index.php`, y el `URL Key` particular de cada producto o categoría se edita dentro de su propia ficha en la pestaña **Search Engine Optimization**.
 
 ### 2. Crea un atributo de producto tipo texto llamado "Fabricante" y haz que se muestre en la ficha de producto. Explica los pasos.
-1. Ir a **Stores > Attributes > Product** y hacer clic en **Add New Attribute**.
-2. En **Attribute Properties** (*Properties*): configurar **Default Label** como `Fabricante` y **Catalog Input Type for Store Owner** como `Text Field`; en **Advanced Attribute Properties**, definir **Attribute Code** como `fabricante` (si se deja vacío, Magento lo autogenera a partir del *Default Label*).
-3. En **Storefront Properties**: cambiar **Visible on Catalog Pages on Storefront** a **Yes** y guardar el atributo.
-4. Ir a **Stores > Attributes > Attribute Set**, abrir el set **Default** (o el set asignado al producto), arrastrar `fabricante` desde **Unassigned Attributes** al grupo **Product Details** y guardar.
-5. Ir a **Catalog > Products**, editar el producto, diligenciar el campo **Fabricante** y guardar.
-6. Limpiar caché (**System > Cache Management** o `bin/magento cache:clean`) y verificar en el storefront que el valor aparezca en la pestaña **More Information** de la ficha de producto.
+1. Entrar a **Stores > Attributes > Product** y pulsar **Add New Attribute**.
+2. En Properties poner `Fabricante` en **Default Label**, dejar **Catalog Input Type for Store Owner** como `Text Field`, y en Advanced Attribute Properties poner `fabricante` como **Attribute Code**.
+3. En **Storefront Properties** activar **Visible on Catalog Pages on Storefront** en **Yes** y guardar.
+4. Ir a **Stores > Attributes > Attribute Set**, abrir el set que use el producto (por ejemplo **Default**), arrastrar `fabricante` a la columna de atributos asignados (en **Product Details**) y guardar.
+5. Abrir un producto en **Catalog > Products**, escribir un valor en el campo **Fabricante** y guardar.
+6. Limpiar caché (`bin/magento cache:clean` o desde **System > Cache Management**) y comprobar en la tienda que aparezca en el tab **More Information** del producto.
 
 ### 3. ¿Cómo se crea una regla de precio en carrito desde el administrador y qué opciones principales permite configurar?
-Se crea en **Marketing > Promotions > Cart Price Rules** pulsando **Add New Rule**. El formulario se divide en cinco bloques principales:
-* **Rule Information:** `Rule Name`, `Description`, `Active`, `Websites`, `Customer Groups`, `Coupon` (`No Coupon` o `Specific Coupon` con `Coupon Code`, `Uses per Coupon` y `Uses per Customer`), rango de fechas `From`/`To` y `Priority`.
-* **Conditions:** Árbol de condiciones sobre atributos del carrito (subtotal, cantidad, método de pago/envío, dirección) o ítems para decidir cuándo se activa la regla.
-* **Actions:** Tipo de descuento en `Apply` (porcentaje por producto, monto fijo por producto, monto fijo sobre todo el carrito o *Buy X get Y free*), `Discount Amount`, `Maximum Qty Discount is Applied To`, `Discount Qty Step (Buy X)`, `Apply to Shipping Amount`, `Discard subsequent rules`, reglas de envío gratis y filtro de ítems elegibles del carrito.
-* **Labels:** Texto del descuento mostrado en el frontend por defecto y por Store View.
-* **Manage Coupon Codes:** Generación masiva de códigos cuando se activa `Use Auto Generation` en el cupón.
+Se crea en **Marketing > Promotions > Cart Price Rules** dando clic en **Add New Rule**. Ahí se configuran principalmente:
+* Los datos generales en **Rule Information**: nombre, si está activa, en qué websites y grupos de clientes aplica, fechas de vigencia, prioridad y si se activa sola o con código de cupón (incluyendo límite de usos por cupón y por cliente).
+* Las condiciones en **Conditions**: reglas sobre el carrito (subtotal, cantidad de artículos, método de envío/pago, región) o sobre atributos de los productos del carrito.
+* El descuento en **Actions**: si aplica un porcentaje, un descuento fijo por producto, un monto fijo a todo el carrito o promoción tipo Buy X get Y free, además de envío gratis, si frena reglas siguientes (`Discard subsequent rules`) y a qué ítems del carrito afecta.
+* En **Labels** se define el texto del descuento para el cliente por tienda.
 
 ### 4. ¿Dónde configurarías el correo de contacto general de la tienda?
-* La identidad de correo **General Contact** (`Sender Name` y `Sender Email`) se configura en **Stores > Settings > Configuration > General > Store Email Addresses > General Contact**.
-* Si además necesitas definir qué buzón recibe los mensajes enviados desde el formulario de contacto del storefront, eso se ajusta en **Stores > Settings > Configuration > General > Contacts > Email Options** (`Send Emails To` y `Email Sender`).
+En **Stores > Settings > Configuration > General > Store Email Addresses > General Contact** se configuran el nombre y correo remitente del contacto general (`Sender Name` y `Sender Email`). Si también hay que cambiar el correo al que llegan los mensajes del formulario de contacto de la web, se hace en **Stores > Settings > Configuration > General > Contacts > Email Options** (`Send Emails To`).
 
 ---
 
@@ -77,21 +79,22 @@ Se crea en **Marketing > Promotions > Cart Price Rules** pulsando **Add New Rule
 ### ¿Qué pasos seguirías para registrar y habilitar el módulo y el tema una vez creados?
 
 **Módulo (`Vendor_HelloWorld`):**
-1. Se registra con `app/code/Vendor/HelloWorld/registration.php` (`ComponentRegistrar::MODULE`) y `app/code/Vendor/HelloWorld/etc/module.xml`.
-2. Para habilitarlo y aplicarlo desde consola:
+1. Crear `app/code/Vendor/HelloWorld/registration.php` (con `ComponentRegistrar::MODULE`) y `app/code/Vendor/HelloWorld/etc/module.xml`.
+2. Correr desde consola:
    ```bash
    bin/magento module:enable Vendor_HelloWorld
    bin/magento setup:upgrade
    bin/magento cache:clean
    ```
-   `module:enable` registra `'Vendor_HelloWorld' => 1` en `app/etc/config.php`, y `setup:upgrade` valida dependencias del módulo y aplica su esquema declarativo o patches en caso de existir. En modo producción se ejecuta además `bin/magento setup:di:compile` y `bin/magento setup:static-content:deploy` si el módulo aporta estáticos.
+   Con eso Magento activa `'Vendor_HelloWorld' => 1` en `app/etc/config.php` y registra el módulo. Si el entorno está en modo producción, también corro `bin/magento setup:di:compile` y `bin/magento setup:static-content:deploy`.
 
 **Tema (`Vendor/customtheme`):**
-1. Se registra con `app/design/frontend/Vendor/customtheme/registration.php` (`ComponentRegistrar::THEME`, `'frontend/Vendor/customtheme'`) y `app/design/frontend/Vendor/customtheme/theme.xml` (`<title>Vendor Custom Theme</title>` y `<parent>Magento/luma</parent>`).
-2. Al ejecutar `bin/magento setup:upgrade`, Magento lo da de alta en la tabla `theme`.
-3. Para asignarlo a la tienda: entrar en el Administrador a **Content > Design > Configuration**, editar el scope correspondiente, seleccionar **Vendor Custom Theme** en *Applied Theme* y guardar.
-4. En modo developer, limpiar archivos preprocesados y caché; en modo producción, ejecutar `bin/magento setup:static-content:deploy` antes de limpiar caché:
+1. Crear `app/design/frontend/Vendor/customtheme/registration.php` (`ComponentRegistrar::THEME`, `'frontend/Vendor/customtheme'`) y `app/design/frontend/Vendor/customtheme/theme.xml` indicando `<parent>Magento/luma</parent>`.
+2. Ejecutar `bin/magento setup:upgrade` para que Magento registre el tema en la tabla `theme`.
+3. En el Admin ir a **Content > Design > Configuration**, editar la tienda, seleccionar **Vendor Custom Theme** y guardar.
+4. Limpiar archivos estáticos preprocesados y caché para ver los cambios de LESS y layout:
    ```bash
    rm -rf var/view_preprocessed/* pub/static/frontend/*
    bin/magento cache:clean
    ```
+   (Si la tienda está en modo producción, antes de limpiar caché se despliegan los estáticos con `bin/magento setup:static-content:deploy`).
