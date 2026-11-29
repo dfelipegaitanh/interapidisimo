@@ -4,8 +4,9 @@
     <body>
         <referenceBlock name="logo">
             <arguments>
-                <argument name="logo_width" xsi:type="number">120</argument>
-                <argument name="logo_height" xsi:type="number">44</argument>
+                <argument name="logo_file" xsi:type="string">images/logo.png</argument>
+                <argument name="logo_width" xsi:type="number">60</argument>
+                <argument name="logo_height" xsi:type="number">60</argument>
             </arguments>
         </referenceBlock>
     </body>
