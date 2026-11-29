@@ -1,6 +1,41 @@
 # Prueba Técnica Magento 2
 
-Aquí dejo los pasos para instalar y probar la entrega, las decisiones y supuestos que tomé durante el desarrollo, y las respuestas de las secciones teórica y de administración.
+Aquí dejo la evidencia visual y los archivos entregados, los pasos para instalar y probar la solución, las decisiones y supuestos que tomé durante el desarrollo, y las respuestas de las secciones teórica y de administración.
+
+## Resultados y estructura de la entrega
+
+Archivos creados en el repositorio para el módulo y el tema:
+
+```text
+app/
+├── code/Vendor/HelloWorld/
+│   ├── Block/Product/View/Description.php
+│   ├── Controller/Index/Index.php
+│   ├── etc/
+│   │   ├── frontend/di.xml
+│   │   ├── frontend/routes.xml
+│   │   └── module.xml
+│   └── registration.php
+└── design/frontend/Vendor/customtheme/
+    ├── Magento_Theme/layout/default.xml
+    ├── web/
+    │   ├── css/source/_extend.less
+    │   └── images/logo.png
+    ├── registration.php
+    └── theme.xml
+```
+
+Controlador en `/helloworld/index/index`:
+
+![Controlador HelloWorld](docs/helloworld.png)
+
+Ficha de producto con el tema `Vendor/customtheme` (logo nuevo y título en rojo) y el override de descripción en la pestaña Details:
+
+![Ficha de producto con tema custom y override](docs/pdp-customtheme-override.png)
+
+Atributo `Fabricante` visible en la pestaña More Information:
+
+![Atributo Fabricante en More Information](docs/pdp-fabricante.png)
 
 ## Instalación, decisiones técnicas y supuestos
 
@@ -18,7 +53,7 @@ Sobre la implementación tomé estas decisiones y supuestos:
 El layout es el XML (como `default.xml` o `catalog_product_view.xml`) donde se define la estructura de la página: qué contenedores y bloques se cargan, en qué orden van y qué template usa cada uno. El block (`.php`) es la clase que prepara los datos para la vista y maneja el caché de ese bloque, aunque hoy en Magento 2 prefiero usar el bloque base `Magento\Framework\View\Element\Template` e inyectarle un `ViewModel` desde el XML para no recargar bloques. El template (`.phtml`) recibe esos datos y arma el HTML escapando las salidas con `$escaper`.
 
 ### 2. ¿Qué es Dependency Injection (DI) y en qué archivo se suele configurar?
-Consiste en pasarle a una clase sus dependencias por el constructor en vez de hacer `new` adentro o llamar al `ObjectManager` a mano. En Magento se configura en `etc/di.xml` (global o por área, por ejemplo `etc/frontend/di.xml` o `etc/adminhtml/di.xml`), que es donde declaro las preferencias de interfaces (`preference`), los plugins o argumentos de constructor (`type`) y los `virtualType`.
+Consiste en pasarle a una clase sus dependencias por el constructor en vez de hacer `new` adentro o llamar al `ObjectManager` a mano. En Magento se configura en `etc/di.xml` (global o por área, por ejemplo `etc/frontend/di.xml` o `etc/adminhtml/di.xml`), que es donde declaro las `preference`, los nodos `type` (con sus hijos `<arguments>` y `<plugin>`) y los `virtualType`, además de apoyarse en `Factory` y `Proxy` generados en `generated/code/`.
 
 ### 3. Diferencia entre `preference`, `plugin` y `observer` (y cuándo usar cada uno)
 Una `preference` reemplaza una clase por otra o vincula una interfaz con su implementación en `di.xml`. La uso para mis propias interfaces, pero en clases del core trato de evitarla porque si dos módulos declaran `preference` sobre la misma clase chocan y solo queda activa una.
@@ -40,12 +75,12 @@ Por consola uso `bin/magento cache:clean` (`c:c`), que borra únicamente lo que 
 ### 6. ¿Qué son los scopes de configuración (`global`, `website`, `store view`)?
 Son los tres niveles jerárquicos de configuración en **Stores > Configuration** (consultados en código con `ScopeConfigInterface::getValue()`), donde el nivel más bajo sobrescribe al de arriba: `Global` -> `Website` -> `Store View`.
 
-En `Global` defino el valor por defecto para toda la instalación; en `Website` separo reglas de negocio cuando hay sitios distintos (precios, métodos de pago, envíos o catálogo base); y en `Store View` cambio la parte visual o de idioma, como textos traducidos, tema asignado o moneda mostrada.
+En `Global` defino el valor por defecto para toda la instalación; en `Website` separo reglas de negocio cuando hay sitios distintos (precios, métodos de pago, envíos o clientes; el catálogo raíz va en el nivel `Store` / Store Group); y en `Store View` cambio la parte visual o de idioma, como textos traducidos, tema asignado o moneda mostrada.
 
 ### 7. Explica cómo funciona el sistema de eventos en Magento y da un ejemplo de uso
-Se basa en el patrón Observer: en algún punto del flujo una clase lanza `dispatch('nombre_evento', ['datos' => $objeto])` mediante `Event\ManagerInterface`, y cualquier módulo interesado registra un `<observer>` en su `etc/events.xml` apuntando a una clase que implemente `ObserverInterface` y su método `execute()`.
+Se basa en el patrón Observer: en algún punto del flujo una clase lanza `dispatch('nombre_evento', ['datos' => $objeto])` mediante `Event\ManagerInterface`, y cualquier módulo interesado registra un `<observer>` en su `etc/events.xml` (o por área, teniendo en cuenta que el checkout usa `webapi_rest`) apuntando a una clase que implemente `ObserverInterface` y su método `execute()`.
 
-Por ejemplo, cuando necesito enviar un pedido nuevo a un sistema externo o ERP, puedo escuchar el evento de creación de la orden para dejar el pedido en una cola o tabla pendiente de envío por cron, en vez de hacer la llamada HTTP directo durante el pago y frenar el checkout si el servicio externo tarda en responder.
+Por ejemplo, cuando necesito enviar un pedido nuevo a un sistema externo o ERP, escucho `sales_order_place_after` (o `sales_order_save_commit_after` validando que sea nuevo) para dejar el pedido en una cola o tabla pendiente de envío por cron, en vez de hacer la llamada HTTP directo durante el pago y frenar el checkout si el servicio externo tarda en responder.
 
 ---
 
@@ -92,9 +127,9 @@ En **Stores > Settings > Configuration > General > Store Email Addresses > Gener
 1. Crear `app/design/frontend/Vendor/customtheme/registration.php` (`ComponentRegistrar::THEME`, `'frontend/Vendor/customtheme'`) y `app/design/frontend/Vendor/customtheme/theme.xml` indicando `<parent>Magento/luma</parent>`.
 2. Ejecutar `bin/magento setup:upgrade` para que Magento registre el tema en la tabla `theme`.
 3. En el Admin ir a **Content > Design > Configuration**, editar la tienda, seleccionar **Vendor Custom Theme** y guardar.
-4. Limpiar archivos estáticos preprocesados y caché para ver los cambios de LESS y layout:
+4. En modo `developer`, limpiar preprocesados y caché para ver los cambios de LESS y layout:
    ```bash
    rm -rf var/view_preprocessed/* pub/static/frontend/*
    bin/magento cache:clean
    ```
-   (Si la tienda está en modo producción, antes de limpiar caché se despliegan los estáticos con `bin/magento setup:static-content:deploy`).
+   (Si la tienda está en modo producción, primero se limpian los estáticos previos, luego se compilan con `bin/magento setup:static-content:deploy` y al final se corre `bin/magento cache:clean`).
