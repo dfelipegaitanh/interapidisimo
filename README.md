@@ -1,6 +1,6 @@
 # Prueba Técnica Magento 2 — Respuestas
 
-Este README reúne las respuestas de la prueba técnica de Magento 2: las siete preguntas teóricas iniciales, los puntos de configuración en el Administrador (1, 3 y 4) y, al final, los pasos para registrar y habilitar el módulo y el tema creados en el repositorio.
+Este README reúne las respuestas de la prueba técnica de Magento 2: las siete preguntas teóricas iniciales, la configuración en el Administrador y, al final, los pasos para registrar y habilitar el módulo y el tema creados en el repositorio.
 
 ## Preguntas Teóricas
 
@@ -43,6 +43,14 @@ Por ejemplo, para sincronizar pedidos con un ERP conviene escuchar `sales_order_
 La configuración global del catálogo está en **Stores > Settings > Configuration > Catalog > Catalog > Search Engine Optimization**, donde se ajustan `Product URL Suffix`, `Category URL Suffix`, `Use Categories Path for Product URLs`, `Create Permanent Redirect for URLs if URL Key Changed`, `Generate "category/product" URL Rewrites` y los meta tags canónicos de categorías y productos.
 
 Para quitar `index.php` de las URLs del storefront se habilita `Use Web Server Rewrites` en **Stores > Settings > Configuration > General > Web > Search Engine Optimization**, y el `URL Key` individual de cada ficha se edita en la pestaña **Search Engine Optimization** dentro de **Catalog > Products** o **Catalog > Categories**.
+
+### 2. Crea un atributo de producto tipo texto llamado "Fabricante" y haz que se muestre en la ficha de producto. Explica los pasos.
+1. Ir a **Stores > Attributes > Product** y hacer clic en **Add New Attribute**.
+2. En **Attribute Properties** (*Properties*): configurar **Default Label** como `Fabricante` y **Catalog Input Type for Store Owner** como `Text Field`; en **Advanced Attribute Properties**, definir **Attribute Code** como `fabricante` (si se deja vacío, Magento lo autogenera a partir del *Default Label*).
+3. En **Storefront Properties**: cambiar **Visible on Catalog Pages on Storefront** a **Yes** y guardar el atributo.
+4. Ir a **Stores > Attributes > Attribute Set**, abrir el set **Default** (o el set asignado al producto), arrastrar `fabricante` desde **Unassigned Attributes** al grupo **Product Details** y guardar.
+5. Ir a **Catalog > Products**, editar el producto, diligenciar el campo **Fabricante** y guardar.
+6. Limpiar caché (**System > Cache Management** o `bin/magento cache:clean`) y verificar en el storefront que el valor aparezca en la pestaña **More Information** de la ficha de producto.
 
 ### 3. ¿Cómo se crea una regla de precio en carrito desde el administrador y qué opciones principales permite configurar?
 Se crea en **Marketing > Promotions > Cart Price Rules** pulsando **Add New Rule**. El formulario se divide en cinco bloques principales:
